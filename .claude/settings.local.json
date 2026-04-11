@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -c ':*)",
+      "Bash(python3:*)",
+      "Bash(node:*)",
+      "Bash(pdftotext:*)",
+      "Bash(pdfimages:*)",
+      "Bash(pip install:*)",
+      "Bash(pip3 install:*)",
+      "WebSearch",
+      "Bash(FEISHU_APP_ID=cli_a95cc95bfc38dbdb FEISHU_APP_SECRET=CMqSWLljKmNI0pCZsSXBTbEuc3SLlt0K node test-wiki-node.js)",
+      "WebFetch(domain:open.feishu.cn)",
+      "WebFetch(domain:ns3rj53a43.feishu.cn)",
+      "Bash(curl:*)"
+    ]
+  }
+}
