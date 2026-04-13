@@ -12,7 +12,31 @@
       "Bash(FEISHU_APP_ID=cli_a95cc95bfc38dbdb FEISHU_APP_SECRET=CMqSWLljKmNI0pCZsSXBTbEuc3SLlt0K node test-wiki-node.js)",
       "WebFetch(domain:open.feishu.cn)",
       "WebFetch(domain:ns3rj53a43.feishu.cn)",
-      "Bash(curl:*)"
+      "Bash(curl:*)",
+      "Bash(npm init:*)",
+      "Bash(npm install:*)",
+      "Bash(mv list.html index.html)",
+      "Bash(mv index.html detail.html)",
+      "Bash(ls -la D:/05-CC/data/*.html D:/05-CC/data/*.js)",
+      "Bash(dir D:/05-CC/data)",
+      "Bash(mv list.html temp.html)",
+      "Bash(mv index.html list.html)",
+      "Bash(mv temp.html index.html)",
+      "Bash(ls *.html)",
+      "Bash(mv list.html _temp.html)",
+      "Bash(mv _temp.html index.html)",
+      "WebFetch(domain:www.baidu.com)",
+      "Bash(sed 's/<[^>]*>//g')",
+      "Bash(npm list:*)",
+      "WebFetch(domain:feishu-doc-jqgmqrpbzm.cn-wulanchabu.fcapp.run)",
+      "Bash(npx http-server:*)",
+      "Bash(ls -la D:/05-CC/data/*.js)",
+      "Bash(dir D:\\\\05-CC\\\\data\\\\*.js /b)",
+      "Bash(python -c \"import json,sys; data=json.load\\(sys.stdin\\); print\\('keys:', list\\(data.get\\('data',{}\\).keys\\(\\)\\)[:5]\\)\")",
+      "Bash(python -c \"import json,sys; d=json.load\\(sys.stdin\\); items=d['data']['list']; print\\('List API返回字段:'\\); print\\(list\\(items[0].keys\\(\\)\\) if items else 'empty'\\); print\\(\\); print\\('第一条数据:'\\); print\\('id:', items[0].get\\('id'\\)\\); print\\('name:', items[0].get\\('name'\\)\\); print\\('title:', items[0].get\\('title'\\)\\); print\\('views:', items[0].get\\('views'\\)\\); print\\('likes:', items[0].get\\('likes'\\)\\); print\\('comments:', items[0].get\\('comments'\\)\\)\")",
+      "Bash(python -c ':*)",
+      "Bash(python -c \"import json,sys; print\\(json.load\\(sys.stdin\\)\\)\")",
+      "mcp__plugin_claude-mem_mcp-search__search"
     ]
   }
 }

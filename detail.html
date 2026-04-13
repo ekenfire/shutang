@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>种草达人排行榜 - 种草透镜</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#EC0050',
+                        'primary-light': '#F6F1EC',
+                        'primary-dark': '#DEEBEC',
+                        'gray-50': '#FAFAFA',
+                        'gray-100': '#F5F5F5',
+                        'gray-200': '#E5E5E5',
+                        'gray-300': '#D4D4D4',
+                        'gray-400': '#A3A3A3',
+                        'gray-500': '#737373',
+                        'gray-600': '#525252',
+                        'gray-700': '#404040',
+                        'gray-800': '#262626',
+                        'gray-900': '#171717',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Noto Sans SC', 'Inter', sans-serif; -webkit-font-smoothing: antialiased; }
+        .gradient-text { background: linear-gradient(135deg, #EC0050 0%, #FF6B9D 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .tab-active { color: #EC0050; border-bottom: 2px solid #EC0050; }
+        .data-card { transition: all 0.3s ease; }
+        .data-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.08); }
+        .video-cover:hover .play-btn { transform: scale(1.1); opacity: 1; }
+        .stat-value { font-feature-settings: 'tnum'; font-variant-numeric: tabular-nums; }
+        .tag { background: #F6F1EC; color: #EC0050; }
+        .rank-1 { background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%); }
+        .rank-2 { background: linear-gradient(135deg, #C0C0C0 0%, #A0A0A0 100%); }
+        .rank-3 { background: linear-gradient(135deg, #CD7F32 0%, #B87333 100%); }
+        .section-light { background: #F6F1EC; }
+        .section-dark { background: #DEEBEC; }
+
+        /* Mobile Optimizations */
+        @media (max-width: 640px) {
+            .stat-value { font-size: 0.875rem; }
+            .tag { font-size: 0.75rem; padding: 0.25rem 0.5rem; }
+        }
+        .mobile-scroll { -webkit-overflow-scrolling: touch; }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div class="min-h-screen">
+        <!-- 顶部导航 -->
+        <nav class="bg-white border-b border-gray-200 sticky top-0 z-50">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex justify-between h-14 sm:h-16">
+                    <!-- Logo -->
+                    <div class="flex items-center">
+                        <div class="w-8 h-8 sm:w-10 sm:h-10 bg-primary rounded-lg sm:rounded-xl flex items-center justify-center mr-2 sm:mr-3">
+                            <i class="fas fa-seedling text-white text-sm sm:text-lg"></i>
+                        </div>
+                        <div class="hidden sm:block">
+                            <span class="text-lg sm:text-xl font-bold text-gray-900">种草透镜</span>
+                            <span class="text-xs text-gray-500 ml-2">GrowLens</span>
+                        </div>
+                        <span class="sm:hidden text-lg font-bold text-gray-900">种草透镜</span>
+                    </div>
+
+                    <!-- Desktop Nav -->
+                    <div class="hidden md:flex items-center space-x-6">
+                        <a href="#" class="text-primary font-medium border-b-2 border-primary pb-5 pt-5">达人排行榜</a>
+                        <a href="#" class="text-gray-500 hover:text-gray-700 font-medium pb-5 pt-5 transition-colors">数据分析</a>
+                        <a href="#" class="text-gray-500 hover:text-gray-700 font-medium pb-5 pt-5 transition-colors">报告中心</a>
+                        <div class="flex items-center ml-4">
+                            <div class="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center cursor-pointer hover:bg-primary/20 transition-colors">
+                                <i class="fas fa-user text-primary text-sm"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Mobile Menu Button -->
+                    <div class="flex items-center md:hidden">
+                        <button id="mobileMenuBtn" class="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors">
+                            <i class="fas fa-bars text-lg"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mobile Menu -->
+            <div id="mobileMenu" class="hidden md:hidden border-t border-gray-200 bg-white">
+                <div class="px-4 py-3 space-y-1">
+                    <a href="#" class="block px-3 py-2 rounded-lg text-primary font-medium bg-red-50">达人排行榜</a>
+                    <a href="#" class="block px-3 py-2 rounded-lg text-gray-600 font-medium hover:bg-gray-50">数据分析</a>
+                    <a href="#" class="block px-3 py-2 rounded-lg text-gray-600 font-medium hover:bg-gray-50">报告中心</a>
+                </div>
+            </div>
+        </nav>
+
+        <!-- 主要内容 -->
+        <main class="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 xl:px-8 py-4 sm:py-6 lg:py-8">
+            <!-- 达人详情卡片 -->
+            <div class="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-6 sm:mb-8">
+                <div class="p-3 sm:p-4 lg:p-6">
+                    <!-- 移动端：垂直布局，桌面端：水平布局 -->
+                    <div class="flex flex-col lg:flex-row gap-4 sm:gap-6">
+                        <!-- 视频封面 -->
+                        <div class="flex-shrink-0 mx-auto lg:mx-0">
+                            <div class="video-cover relative w-48 h-60 sm:w-56 sm:h-72 lg:w-64 lg:h-80 rounded-lg sm:rounded-xl overflow-hidden cursor-pointer group" onclick="playVideo()">
+                                <img src="https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600&h=800&fit=crop" alt="视频封面" class="w-full h-full object-cover">
+                                <div class="absolute inset-0 bg-black/20 group-hover:bg-black/40 transition-all"></div>
+                                <div class="play-btn absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all">
+                                    <div class="w-12 h-12 sm:w-16 sm:h-16 bg-white/90 rounded-full flex items-center justify-center shadow-lg">
+                                        <i class="fas fa-play text-primary text-xl sm:text-2xl ml-1"></i>
+                                    </div>
+                                </div>
+                                <div class="absolute bottom-2 sm:bottom-3 left-2 sm:left-3 right-2 sm:right-3">
+                                    <div class="flex items-center text-white text-xs">
+                                        <i class="fas fa-clock mr-1"></i>
+                                        <span>64s</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 达人信息 -->
+                        <div class="flex-1 min-w-0">
+                            <!-- 标题区 -->
+                            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
+                                <div class="min-w-0">
+                                    <h1 class="text-xl sm:text-2xl font-bold text-gray-900 mb-2 truncate">赵哈哈</h1>
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-gray-500">
+                                        <span>抖音: <span id="douyinId">-</span></span>
+                                        <span class="hidden sm:inline text-gray-300">|</span>
+                                        <span>粉丝: <span id="fansCount">-</span></span>
+                                        <span class="hidden sm:inline text-gray-300">|</span>
+                                        <span>60s星图: <span id="starCost" class="text-primary font-semibold">-</span></span>
+                                    </div>
+                                </div>
+                                <button class="self-start sm:self-auto px-3 sm:px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors text-sm font-medium flex items-center justify-center sm:justify-start whitespace-nowrap">
+                                    <i class="fas fa-download mr-2"></i>导出报告
+                                </button>
+                            </div>
+
+                            <!-- 话题标签 -->
+                            <div class="mb-4">
+                                <div id="noteTitle" class="text-xs sm:text-sm text-gray-600 mb-2 truncate">-</div>
+                                <div id="noteTags" class="flex flex-wrap gap-1.5 sm:gap-2">
+                                    <!-- 动态渲染标签 -->
+                                </div>
+                            </div>
+
+                            <!-- 时间信息 -->
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 mb-4">
+                                <span>发布: <span id="publishDate">-</span></span>
+                                <span class="text-gray-300">|</span>
+                                <span>截止: <span id="endDate">-</span></span>
+                            </div>
+
+                            <!-- 三大数据区块 -->
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+                                <!-- 浅层观察数据 -->
+                                <div class="section-light rounded-lg sm:rounded-xl p-3 sm:p-4">
+                                    <div class="flex items-center mb-2 sm:mb-3">
+                                        <span class="px-2 sm:px-3 py-0.5 sm:py-1 bg-primary text-white text-xs font-medium rounded">浅层观察数据</span>
+                                    </div>
+                                    <div class="space-y-1.5 sm:space-y-2 text-xs sm:text-sm" id="shallowData">
+                                        <!-- 动态渲染 -->
+                                        <div class="flex justify-between"><span class="text-gray-500"><i class="far fa-clock mr-1"></i>时长</span><span class="font-semibold" id="videoDuration">-</span></div>
+                                        <div class="flex justify-between"><span class="text-gray-500"><i class="far fa-eye mr-1"></i>播放</span><span class="font-semibold text-primary" id="viewsCount">-</span></div>
+                                        <div class="flex justify-between"><span class="text-gray-500"><i class="far fa-user mr-1"></i>观看</span><span class="font-semibold" id="watchersCount">-</span></div>
+                                        <div class="flex justify-between"><span class="text-gray-500"><i class="far fa-heart mr-1"></i>点赞</span><span class="font-semibold" id="likesCount">-</span></div>
+                                        <div class="flex justify-between"><span class="text-gray-500"><i class="far fa-comment mr-1"></i>评论</span><span class="font-semibold" id="commentsCount">-</span></div>
+                                        <div class="flex justify-between"><span class="text-gray-500"><i class="far fa-star mr-1"></i>收藏</span><span class="font-semibold" id="favoritesCount">-</span></div>
+                                        <div class="flex justify-between"><span class="text-gray-500"><i class="fas fa-share mr-1"></i>转发</span><span class="font-semibold" id="sharesCount">-</span></div>
+                                    </div>
+                                </div>
+
+                                <!-- 中层评估数据 -->
+                                <div class="section-dark rounded-lg sm:rounded-xl p-3 sm:p-4">
+                                    <div class="flex items-center mb-2 sm:mb-3">
+                                        <span class="px-2 sm:px-3 py-0.5 sm:py-1 bg-primary text-white text-xs font-medium rounded">中层评估数据</span>
+                                    </div>
+                                    <div class="space-y-3 sm:space-y-4" id="middleData">
+                                        <!-- 动态渲染 -->
+                                        <div class="grid grid-cols-2 gap-2 sm:gap-3">
+                                            <div><div class="text-xs text-gray-500 mb-0.5 sm:mb-1">有效播放量</div><div class="text-lg sm:text-xl font-bold text-primary stat-value" id="validViews">-</div></div>
+                                            <div><div class="text-xs text-gray-500 mb-0.5 sm:mb-1">KOL成本</div><div class="text-lg sm:text-xl font-bold stat-value" id="kolCost">-</div></div>
+                                        </div>
+                                        <div class="grid grid-cols-2 gap-2 sm:gap-3">
+                                            <div><div class="text-xs text-gray-500 mb-0.5 sm:mb-1">看后搜索人数</div><div class="text-lg sm:text-xl font-bold stat-value" id="searchAfterView">-</div></div>
+                                            <div><div class="text-xs text-gray-500 mb-0.5 sm:mb-1">看后搜索人群比例</div><div class="text-lg sm:text-xl font-bold stat-value" id="searchRatio">-</div></div>
+                                        </div>
+                                        <div class="pt-2 sm:pt-3 border-t border-gray-200/50">
+                                            <div class="grid grid-cols-2 gap-2 sm:gap-3">
+                                                <div><div class="text-xs text-gray-500 mb-0.5 sm:mb-1">精准人群密度</div><div class="text-base sm:text-lg font-semibold stat-value" id="preciseDensity">-</div></div>
+                                                <div><div class="text-xs text-gray-500 mb-0.5 sm:mb-1">60s精准CPM</div><div class="text-base sm:text-lg font-semibold stat-value" id="preciseCpm">-</div></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- 深层决策数据 -->
+                                <div class="section-dark rounded-lg sm:rounded-xl p-3 sm:p-4">
+                                    <div class="flex items-center mb-2 sm:mb-3">
+                                        <span class="px-2 sm:px-3 py-0.5 sm:py-1 bg-primary text-white text-xs font-medium rounded">深层决策数据</span>
+                                    </div>
+                                    <div class="space-y-3 sm:space-y-4" id="deepData">
+                                        <!-- 动态渲染 -->
+                                        <div class="grid grid-cols-2 gap-2 sm:gap-4">
+                                            <div class="text-center p-2 sm:p-3 bg-white/50 rounded-lg"><div class="text-xs text-gray-500 mb-0.5 sm:mb-1">有效转化数</div><div class="text-xl sm:text-2xl font-bold text-primary stat-value" id="validConversions">-</div></div>
+                                            <div class="text-center p-2 sm:p-3 bg-white/50 rounded-lg"><div class="text-xs text-gray-500 mb-0.5 sm:mb-1">二转能力</div><div class="text-xl sm:text-2xl font-bold stat-value" id="secondConversion">-</div></div>
+                                        </div>
+                                        <div class="text-center p-3 sm:p-4 bg-white/50 rounded-lg">
+                                            <div class="text-xs text-gray-500 mb-1">有效转化率</div>
+                                            <div class="text-3xl sm:text-4xl font-bold text-primary stat-value" id="validConversionRate">-</div>
+                                        </div>
+                                        <div class="pt-2 sm:pt-4 border-t border-gray-200/50">
+                                            <div class="flex items-center justify-between">
+                                                <span class="text-sm text-gray-600">获客成本</span>
+                                                <div class="flex items-baseline">
+                                                    <span class="text-2xl sm:text-3xl font-bold text-primary stat-value" id="customerCost">-</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- 品牌Logo -->
+                                    <div class="mt-3 sm:mt-4 pt-3 sm:pt-4 border-t border-gray-200/50 flex justify-end">
+                                        <div class="text-right">
+                                            <div class="flex items-center justify-end space-x-1 sm:space-x-2">
+                                                <span class="text-base sm:text-lg font-bold text-gray-800">种草透镜</span>
+                                                <div class="w-6 h-6 sm:w-8 sm:h-8 bg-primary rounded-md sm:rounded-lg flex items-center justify-center">
+                                                    <i class="fas fa-seedling text-white text-xs sm:text-sm"></i>
+                                                </div>
+                                            </div>
+                                            <div class="text-xs text-gray-500 mt-0.5">GrowLens</div>
+                                            <div class="text-xs text-gray-400">科学种草 @ ActStat数糖科技</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 排行榜部分 -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+                <!-- 浅层观察数据排行榜 -->
+                <div class="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div class="p-3 sm:p-5 border-b border-gray-100">
+                        <h3 class="text-base sm:text-lg font-bold text-gray-900">浅层观察数据 · 种草达人排行榜</h3>
+                    </div>
+                    <div class="border-b border-gray-100 overflow-x-auto mobile-scroll">
+                        <div class="flex min-w-full">
+                            <button class="flex-1 py-2.5 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm font-medium whitespace-nowrap" data-shallow-tab onclick="renderShallowRanking('views')">播放量</button>
+                            <button class="flex-1 py-2.5 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm font-medium whitespace-nowrap" data-shallow-tab onclick="renderShallowRanking('star_cost')">总星图成本预估</button>
+                            <button class="flex-1 py-2.5 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm font-medium whitespace-nowrap" data-shallow-tab onclick="renderShallowRanking('likes')">点赞</button>
+                            <button class="flex-1 py-2.5 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm font-medium whitespace-nowrap" data-shallow-tab onclick="renderShallowRanking('shares')">转发</button>
+                        </div>
+                    </div>
+                    <div class="max-h-[300px] sm:max-h-[400px] overflow-y-auto mobile-scroll">
+                        <table class="w-full">
+                            <thead class="bg-gray-50 sticky top-0">
+                                <tr>
+                                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase">排序</th>
+                                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase">账号名称</th>
+                                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-right text-xs font-medium text-gray-500 uppercase">播放量</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100" id="shallowRanking"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 深层决策数据排行榜 -->
+                <div class="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div class="p-3 sm:p-5 border-b border-gray-100">
+                        <h3 class="text-base sm:text-lg font-bold text-gray-900">深层决策数据 · 种草达人排行榜</h3>
+                    </div>
+                    <div class="border-b border-gray-100 overflow-x-auto mobile-scroll">
+                        <div class="flex min-w-full">
+                            <button class="flex-1 py-2.5 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm font-medium whitespace-nowrap" data-deep-tab onclick="renderDeepRanking('valid_views')">有效播放量</button>
+                            <button class="flex-1 py-2.5 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm font-medium whitespace-nowrap" data-deep-tab onclick="renderDeepRanking('valid_conversions')">有效转化数</button>
+                            <button class="flex-1 py-2.5 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm font-medium whitespace-nowrap" data-deep-tab onclick="renderDeepRanking('customer_acquisition_cost')">有效转化成本</button>
+                        </div>
+                    </div>
+                    <div class="max-h-[300px] sm:max-h-[400px] overflow-y-auto mobile-scroll">
+                        <table class="w-full">
+                            <thead class="bg-gray-50 sticky top-0">
+                                <tr>
+                                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase">排序</th>
+                                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase">账号名称</th>
+                                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-right text-xs font-medium text-gray-500 uppercase">有效转化数</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100" id="deepRanking"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- 底部 -->
+        <footer class="bg-white border-t border-gray-200 mt-8 sm:mt-12">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="flex items-center space-x-2">
+                        <div class="w-7 h-7 sm:w-8 sm:h-8 bg-primary rounded-lg flex items-center justify-center">
+                            <i class="fas fa-seedling text-white text-xs sm:text-sm"></i>
+                        </div>
+                        <div>
+                            <span class="font-bold text-gray-900 text-sm sm:text-base">种草透镜</span>
+                            <span class="text-xs text-gray-500 ml-1">GrowLens</span>
+                        </div>
+                    </div>
+                    <div class="text-xs text-gray-500">科学种草 @ ActStat数糖科技</div>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // 存储全部数据用于排序
+        let allRankingData = [];
+
+        // 当前排序状态
+        let currentShallowSort = 'views';
+        let currentDeepSort = 'valid_conversions';
+
+        // 浅层数据排序字段映射
+        const shallowSortFields = {
+            '播放量': 'views',
+            '总星图成本预估': 'star_cost',
+            '点赞': 'likes',
+            '转发': 'shares'
+        };
+
+        // 深层数据排序字段映射
+        const deepSortFields = {
+            '有效播放量': 'valid_views',
+            '有效转化数': 'valid_conversions',
+            '有效转化成本': 'customer_acquisition_cost'
+        };
+
+        // 获取URL参数
+        function getQueryParam(name) {
+            const params = new URLSearchParams(window.location.search);
+            return params.get(name);
+        }
+
+        // 获取排行榜数据
+        async function fetchRankingData() {
+            try {
+                const res = await fetch('https://feishu-doc-jqgmqrpbzm.cn-wulanchabu.fcapp.run');
+                const json = await res.json();
+                if (json.code === 0 && json.data.allData) {
+                    allRankingData = json.data.allData;
+                    renderShallowRanking(currentShallowSort);
+                    renderDeepRanking(currentDeepSort);
+                }
+            } catch (e) {
+                console.error('获取排行榜数据失败:', e);
+            }
+        }
+
+        // 浅层排行榜排序渲染
+        function renderShallowRanking(sortField) {
+            currentShallowSort = sortField;
+            const sorted = [...allRankingData].sort((a, b) => (b[sortField] || 0) - (a[sortField] || 0)).slice(0, 20);
+            const container = document.getElementById('shallowRanking');
+            if (!container) return;
+            container.innerHTML = sorted.map((item, idx) => `
+                <tr class="hover:bg-gray-50/50 transition-colors cursor-pointer" onclick="goToDetail(${item.id})">
+                    <td class="px-2 sm:px-4 py-2 sm:py-3 whitespace-nowrap">
+                        ${idx < 3 ? `
+                            <div class="w-5 h-5 sm:w-6 sm:h-6 rounded-full rank-${idx + 1} flex items-center justify-center text-white text-xs font-bold shadow-sm">
+                                ${idx + 1}
+                            </div>
+                        ` : `
+                            <span class="text-xs sm:text-sm text-gray-500 font-medium w-5 sm:w-6 inline-block text-center">${idx + 1}</span>
+                        `}
+                    </td>
+                    <td class="px-2 sm:px-4 py-2 sm:py-3 whitespace-nowrap">
+                        <div class="flex items-center">
+                            <img src="${item.avatar}" alt="${item.name}" class="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-gray-100">
+                            <span class="ml-2 sm:ml-3 text-xs sm:text-sm font-medium text-gray-900 truncate max-w-[80px] sm:max-w-[120px]">${item.name}</span>
+                        </div>
+                    </td>
+                    <td class="px-2 sm:px-4 py-2 sm:py-3 whitespace-nowrap text-right">
+                        <span class="text-xs sm:text-sm font-semibold text-gray-900 stat-value">${formatNumber(item[sortField] || 0)}</span>
+                    </td>
+                </tr>
+            `).join('');
+            updateShallowTabs(sortField);
+        }
+
+        // 深层排行榜排序渲染
+        function renderDeepRanking(sortField) {
+            currentDeepSort = sortField;
+            const sorted = [...allRankingData].sort((a, b) => (b[sortField] || 0) - (a[sortField] || 0)).slice(0, 20);
+            const container = document.getElementById('deepRanking');
+            if (!container) return;
+            container.innerHTML = sorted.map((item, idx) => `
+                <tr class="hover:bg-gray-50/50 transition-colors cursor-pointer" onclick="goToDetail(${item.id})">
+                    <td class="px-2 sm:px-4 py-2 sm:py-3 whitespace-nowrap">
+                        ${idx < 3 ? `
+                            <div class="w-5 h-5 sm:w-6 sm:h-6 rounded-full rank-${idx + 1} flex items-center justify-center text-white text-xs font-bold shadow-sm">
+                                ${idx + 1}
+                            </div>
+                        ` : `
+                            <span class="text-xs sm:text-sm text-gray-500 font-medium w-5 sm:w-6 inline-block text-center">${idx + 1}</span>
+                        `}
+                    </td>
+                    <td class="px-2 sm:px-4 py-2 sm:py-3 whitespace-nowrap">
+                        <div class="flex items-center">
+                            <img src="${item.avatar}" alt="${item.name}" class="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-gray-100">
+                            <span class="ml-2 sm:ml-3 text-xs sm:text-sm font-medium text-gray-900 truncate max-w-[80px] sm:max-w-[120px]">${item.name}</span>
+                        </div>
+                    </td>
+                    <td class="px-2 sm:px-4 py-2 sm:py-3 whitespace-nowrap text-right">
+                        <span class="text-xs sm:text-sm font-semibold ${(item[sortField] || 0) < 0 ? 'text-red-500' : 'text-gray-900'} stat-value">
+                            ${sortField === 'customer_acquisition_cost' && item[sortField] > 0 ? '¥' + formatNumber(item[sortField]) : formatNumber(item[sortField] || 0)}
+                        </span>
+                    </td>
+                </tr>
+            `).join('');
+            updateDeepTabs(sortField);
+        }
+
+        // 更新浅层tab样式
+        function updateShallowTabs(activeField) {
+            const tabs = document.querySelectorAll('[data-shallow-tab]');
+            tabs.forEach(tab => {
+                const text = tab.textContent.trim();
+                const field = shallowSortFields[text];
+                if (field === activeField) {
+                    tab.className = 'flex-1 py-2.5 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm font-medium text-primary border-b-2 border-primary bg-red-50/50 whitespace-nowrap';
+                } else {
+                    tab.className = 'flex-1 py-2.5 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm font-medium text-gray-500 hover:text-gray-700 whitespace-nowrap';
+                }
+            });
+            // 更新表头
+            document.querySelector('#shallowRanking').previousElementSibling.querySelector('th:last-child').textContent =
+                Object.keys(shallowSortFields).find(k => shallowSortFields[k] === activeField) || '播放量';
+        }
+
+        // 更新深层tab样式
+        function updateDeepTabs(activeField) {
+            const tabs = document.querySelectorAll('[data-deep-tab]');
+            tabs.forEach(tab => {
+                const text = tab.textContent.trim();
+                const field = deepSortFields[text];
+                if (field === activeField) {
+                    tab.className = 'flex-1 py-2.5 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm font-medium text-primary border-b-2 border-primary bg-red-50/50 whitespace-nowrap';
+                } else {
+                    tab.className = 'flex-1 py-2.5 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm font-medium text-gray-500 hover:text-gray-700 whitespace-nowrap';
+                }
+            });
+            // 更新表头
+            document.querySelector('#deepRanking').previousElementSibling.querySelector('th:last-child').textContent =
+                Object.keys(deepSortFields).find(k => deepSortFields[k] === activeField) || '有效转化数';
+        }
+
+        // 跳转详情页
+        function goToDetail(id) {
+            window.location.href = `/detail?id=${id}`;
+        }
+
+        // 格式化数字
+        function formatNumber(num) {
+            if (!num && num !== 0) return '-';
+            if (num >= 10000) {
+                return (num / 10000).toFixed(1) + '万';
+            }
+            return num.toLocaleString();
+        }
+
+        // 播放视频
+        function playVideo() {
+            alert('视频播放功能');
+        }
+
+        // 切换移动端菜单
+        document.getElementById('mobileMenuBtn')?.addEventListener('click', function() {
+            const menu = document.getElementById('mobileMenu');
+            menu.classList.toggle('hidden');
+        });
+
+        // 获取URL参数
+        function getQueryParam(name) {
+            const params = new URLSearchParams(window.location.search);
+            return params.get(name);
+        }
+
+        // 获取详情数据
+        async function fetchDetail(id) {
+            try {
+                // 获取全部数据，从allData中根据id筛选
+                const res = await fetch('https://feishu-doc-jqgmqrpbzm.cn-wulanchabu.fcapp.run');
+                const json = await res.json();
+                if (json.code === 0 && json.data.allData) {
+                    // 从allData中找到对应id的记录
+                    const item = json.data.allData.find(item => item.id === parseInt(id));
+                    if (item) {
+                        // 字段名映射（publishTime -> publish_time）
+                        const detailData = {
+                            name: item.name,
+                            douyin_id: item.douyin_id,
+                            fans: item.fans,
+                            star_cost: item.star_cost,
+                            cover: item.cover,
+                            video_duration: item.video_duration,
+                            title: item.title,
+                            tags: item.tags,
+                            publish_time: item.publishTime,
+                            end_time: item.end_time,
+                            views: item.views,
+                            watchers: item.watchers,
+                            likes: item.likes,
+                            comments: item.comments,
+                            favorites: item.favorites,
+                            shares: item.shares,
+                            valid_views: item.valid_views,
+                            kol_cost: item.kol_cost,
+                            search_after_view: item.search_after_view,
+                            search_ratio: item.search_ratio,
+                            precise_crowd_density: item.precise_crowd_density,
+                            precise_cpm: item.precise_cpm,
+                            valid_conversions: item.valid_conversions,
+                            second_conversion_ability: item.second_conversion_ability,
+                            valid_conversion_rate: item.valid_conversion_rate,
+                            customer_acquisition_cost: item.customer_acquisition_cost
+                        };
+                        renderDetail(detailData);
+                    }
+                }
+            } catch (e) {
+                console.error('获取详情失败:', e);
+            }
+        }
+
+        // 渲染详情
+        function renderDetail(data) {
+            // 达人名称
+            document.querySelector('h1') && (document.querySelector('h1').textContent = data.name);
+
+            // 抖音号、粉丝、星图报价
+            document.getElementById('douyinId').textContent = data.douyin_id || '-';
+            document.getElementById('fansCount').textContent = formatNumber(data.fans);
+            document.getElementById('starCost').textContent = data.star_cost > 0 ? '¥' + formatNumber(data.star_cost) : '-';
+
+            // 封面
+            const coverImg = document.querySelector('.video-cover img');
+            if (coverImg && data.cover) coverImg.src = data.cover;
+
+            // 笔记标题
+            document.getElementById('noteTitle').textContent = data.title || '-';
+
+            // 话题标签
+            const tagsEl = document.getElementById('noteTags');
+            if (tagsEl && data.tags && data.tags.length > 0) {
+                tagsEl.innerHTML = data.tags.map(t => `<span class="tag px-2 sm:px-3 py-0.5 sm:py-1 rounded-full text-xs">#${t}</span>`).join('');
+            }
+
+            // 时间信息
+            document.getElementById('publishDate').textContent = data.publish_time || '-';
+            document.getElementById('endDate').textContent = data.end_time || '-';
+
+            // 浅层观察数据
+            document.getElementById('videoDuration').textContent = data.video_duration || '-';
+            document.getElementById('viewsCount').textContent = formatNumber(data.views);
+            document.getElementById('watchersCount').textContent = formatNumber(data.watchers);
+            document.getElementById('likesCount').textContent = formatNumber(data.likes);
+            document.getElementById('commentsCount').textContent = formatNumber(data.comments);
+            document.getElementById('favoritesCount').textContent = formatNumber(data.favorites);
+            document.getElementById('sharesCount').textContent = formatNumber(data.shares);
+
+            // 中层评估数据
+            document.getElementById('validViews').textContent = formatNumber(data.valid_views);
+            document.getElementById('kolCost').textContent = data.kol_cost > 0 ? '¥' + formatNumber(data.kol_cost) : '-';
+            document.getElementById('searchAfterView').textContent = formatNumber(data.search_after_view);
+            document.getElementById('searchRatio').textContent = data.search_ratio ? (parseFloat(data.search_ratio) * 100).toFixed(2) + '%' : '-';
+            document.getElementById('preciseDensity').textContent = data.precise_crowd_density > 0 ? data.precise_crowd_density.toFixed(2) : '-';
+            document.getElementById('preciseCpm').textContent = data.precise_cpm > 0 ? '¥' + formatNumber(data.precise_cpm) : '-';
+
+            // 深层决策数据
+            document.getElementById('validConversions').textContent = formatNumber(data.valid_conversions);
+            document.getElementById('secondConversion').textContent = data.second_conversion_ability > 0 ? (parseFloat(data.second_conversion_ability) * 100).toFixed(2) + '%' : '-';
+            document.getElementById('validConversionRate').textContent = data.valid_conversion_rate ? (parseFloat(data.valid_conversion_rate) * 100).toFixed(2) + '%' : '-';
+            document.getElementById('customerCost').textContent = data.customer_acquisition_cost > 0 ? '¥' + formatNumber(data.customer_acquisition_cost) : '-';
+        }
+
+        // 格式化数字
+        function formatNumber(num) {
+            if (!num && num !== 0) return '-';
+            if (num >= 10000) {
+                return (num / 10000).toFixed(1) + '万';
+            }
+            return num.toLocaleString();
+        }
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', async function() {
+            const id = getQueryParam('id') || 1;
+            await fetchDetail(id);
+            await fetchRankingData();
+        });
+    </script>
+</body>
+</html>

@@ -1,17 +1,31 @@
-import https from 'https';
+const https = require('https');
+const fs = require('fs');
+const path = require('path');
 
-// 配置
+// 配置 - 从环境变量读取
 const CONFIG = {
-  FEISHU_APP_ID: process.env.FEISHU_APP_ID || '',
-  FEISHU_APP_SECRET: process.env.FEISHU_APP_SECRET || '',
-  TOKEN_CACHE_SECONDS: 6600, // 缓存1小时50分钟
+  FEISHU_APP_ID: process.env.FEISHU_APP_ID,
+  FEISHU_APP_SECRET: process.env.FEISHU_APP_SECRET,
+  WIKI_URL: process.env.WIKI_URL,
+  SHEET_ID: process.env.SHEET_ID, // 后备：手动配置的 sheet_id
 };
 
 // 内存缓存
 let tokenCache = { value: null, expireAt: 0 };
+let spreadsheetCache = { token: null, sheetId: null };
 
-// 标准响应
-const resp = (code, data, msg) => ({
+// HTML 响应
+const htmlResp = (html) => ({
+  statusCode: 200,
+  headers: {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+  },
+  body: html,
+});
+
+// JSON 响应
+const jsonResp = (code, data, msg) => ({
   statusCode: code,
   headers: {
     'Content-Type': 'application/json; charset=utf-8',
@@ -19,8 +33,18 @@ const resp = (code, data, msg) => ({
     'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
   },
-  body: JSON.stringify(msg ? { success: false, error: msg } : { success: true, data }),
+  body: JSON.stringify(msg ? { code: code > 200 ? code : 1, msg, data: null } : { code: 0, data }),
 });
+
+// 读取 HTML 文件
+function getHtml(fileName) {
+  try {
+    const filePath = path.join(process.cwd(), fileName);
+    return fs.readFileSync(filePath, 'utf-8');
+  } catch (e) {
+    return null;
+  }
+}
 
 // HTTP请求
 const httpReq = (opts, body = null) => new Promise((resolve, reject) => {
@@ -56,431 +80,210 @@ async function getToken() {
   return tokenCache.value;
 }
 
-// 解析Wiki URL获取spaceId和nodeToken
-function parseWikiUrl(url) {
-  if (!url || typeof url !== 'string') return null;
+// 初始化 spreadsheet - 从 wiki API 获取
+async function initSpreadsheet() {
+  if (spreadsheetCache.token) return; // 只检查 token，sheetId 可以在读取时后备
 
-  // 匹配 https://{spaceId}.feishu.cn/wiki/{nodeToken}
-  const match = url.match(/https:\/\/([^\.]+)\.feishu\.cn\/wiki\/([^\/\?\s]+)/);
-  if (match) {
-    return { spaceId: match[1], nodeToken: match[2] };
-  }
-  return null;
-}
-
-// 获取Wiki节点信息 - 使用 node_token 直接查询
-async function fetchWikiNodeByToken(nodeToken) {
   const token = await getToken();
 
-  // 先尝试使用 Wiki API 直接通过 node_token 获取节点信息
-  // GET /open-apis/wiki/v2/nodes/{node_token}
+  // 从 wiki URL 获取 node_token
+  const match = CONFIG.WIKI_URL.match(/wiki\/([a-zA-Z0-9]+)/);
+  const nodeToken = match[1];
+
+  // 获取节点信息，得到 spreadsheet token
   const res = await httpReq({
     hostname: 'open.feishu.cn',
-    path: `/open-apis/wiki/v2/nodes/${nodeToken}`,
+    path: `/open-apis/wiki/v2/spaces/get_node?token=${nodeToken}`,
     method: 'GET',
     headers: { 'Authorization': `Bearer ${token}` },
   });
 
-  if (res.code !== 0) {
-    // 如果失败，尝试知识库 API
-    // GET /open-apis/wiki/v2/knowledgebases/{knowledge_id}/nodes/{node_token}
-    // 这里尝试从 node_token 解析知识库信息
-    console.log('Wiki nodes API failed, trying knowledge base API:', res.msg);
-    throw new Error(`wiki_api_err: ${res.msg}`);
-  }
+  if (res.code !== 0) throw new Error(`wiki_err: ${res.msg}`);
 
-  return res.data?.node;
-}
+  spreadsheetCache.token = res.data.node.obj_token;
 
-// 通过 space_token 获取 space_id (兼容旧方式)
-async function fetchSpaceIdByToken(spaceToken) {
-  const token = await getToken();
-  const res = await httpReq({
-    hostname: 'open.feishu.cn',
-    path: `/open-apis/wiki/v2/spaces?space_token=${encodeURIComponent(spaceToken)}`,
-    method: 'GET',
-    headers: { 'Authorization': `Bearer ${token}` },
-  });
+  // 尝试用 sheets/query 获取 sheet_id（GET 方法）
+  try {
+    const sheetsRes = await httpReq({
+      hostname: 'open.feishu.cn',
+      path: `/open-apis/sheets/v3/spreadsheets/${spreadsheetCache.token}/sheets/query`,
+      method: 'GET',
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
 
-  if (res.code !== 0) throw new Error(`space_token_err: ${res.msg}`);
-
-  // 从返回的空间列表中找到匹配的 space_token 对应的空间
-  const spaces = res.data?.items || [];
-  const space = spaces.find(s => s.space_token === spaceToken);
-  if (!space) {
-    // 如果找不到，尝试直接使用 spaceToken 作为 space_id（可能是数字字符串）
-    if (!isNaN(Number(spaceToken))) {
-      return Number(spaceToken);
+    if (sheetsRes.code === 0 && sheetsRes.data && sheetsRes.data.sheets) {
+      spreadsheetCache.sheetId = sheetsRes.data.sheets[0].sheet_id;
     }
-    throw new Error(`space_not_found: cannot find space with token ${spaceToken}`);
+  } catch (e) {
+    // sheets/query 失败，使用环境变量配置的 SHEET_ID
+    if (CONFIG.SHEET_ID) {
+      spreadsheetCache.sheetId = CONFIG.SHEET_ID;
+    }
   }
-
-  return space.space_id;
 }
 
-// 获取Wiki节点信息 (使用 space_id 的旧方式)
-async function fetchWikiNode(spaceId, nodeToken) {
+// 读取表格数据
+async function readSheetData(range) {
   const token = await getToken();
   const res = await httpReq({
     hostname: 'open.feishu.cn',
-    path: `/open-apis/wiki/v2/spaces/${spaceId}/nodes/${nodeToken}`,
-    method: 'GET',
-    headers: { 'Authorization': `Bearer ${token}` },
-  });
-
-  if (res.code !== 0) throw new Error(`wiki_api_err: ${res.msg}`);
-  return res.data?.node;
-}
-
-// 获取电子表格工作表列表
-async function fetchSheetList(spreadsheetToken) {
-  const token = await getToken();
-  const res = await httpReq({
-    hostname: 'open.feishu.cn',
-    path: `/open-apis/sheets/v3/spreadsheets/${spreadsheetToken}/sheets/query`,
-    method: 'POST',
-    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-  }, JSON.stringify({}));
-
-  if (res.code !== 0) throw new Error(`sheet_list_err: ${res.msg}`);
-  return res.data?.sheets || [];
-}
-
-// 获取电子表格数据
-async function fetchSheetData(spreadsheetToken, sheetId, range = '') {
-  const token = await getToken();
-  const rangePath = range ? `!${range}` : '';
-  const res = await httpReq({
-    hostname: 'open.feishu.cn',
-    path: `/open-apis/sheets/v3/spreadsheets/${spreadsheetToken}/sheets/${sheetId}${rangePath}/values?valueRenderOption=FORMATTED_VALUE`,
+    path: `/open-apis/sheets/v2/spreadsheets/${spreadsheetCache.token}/values/${encodeURIComponent(range)}`,
     method: 'GET',
     headers: { 'Authorization': `Bearer ${token}` },
   });
 
   if (res.code !== 0) throw new Error(`sheet_data_err: ${res.msg}`);
-  return res.data;
+  return res.data.valueRange.values;
 }
 
-// 将Sheets数据转换为记录格式
-function sheetDataToRecords(values, fieldMap = {}) {
-  if (!values || values.length === 0) return [];
-
-  // 第一行作为表头
-  const headers = values[0];
-  const dataRows = values.slice(1);
-
-  return dataRows.map((row, index) => {
-    const record = {
-      id: `row_${index + 2}`,
-      rowNum: index + 2,
-    };
-
-    const raw = {};
-    const errors = [];
-
-    headers.forEach((header, colIndex) => {
-      const cellValue = row[colIndex] !== undefined ? row[colIndex] : '';
-      raw[header] = cellValue;
-
-      // 应用字段映射
-      const mappedKey = fieldMap[header] || header;
-
-      // 检测 #N/A 并转为 null
-      if (cellValue === '#N/A' || (typeof cellValue === 'string' && cellValue.trim() === '#N/A')) {
-        record[mappedKey] = null;
-        errors.push(mappedKey);
-      } else {
-        record[mappedKey] = cellValue;
-      }
+// 解析表格数据
+function parseSheetData(rows) {
+  if (!rows || rows.length < 2) return [];
+  const headers = rows[1];
+  const data = rows.slice(2);
+  return data.map(row => {
+    const obj = {};
+    headers.forEach((h, i) => {
+      obj[h] = row[i] !== null && row[i] !== undefined ? row[i] : '';
     });
-
-    record._raw = raw;
-    if (errors.length > 0) {
-      record._errors = errors;
-    }
-
-    return record;
+    return obj;
   });
 }
 
-// 检测是否为 #N/A 错误值
-function isNA(value) {
-  if (value === '#N/A') return true;
-  if (typeof value === 'string' && value.trim() === '#N/A') return true;
-  return false;
-}
+// 处理列表请求
+async function handleList(query) {
+  await initSpreadsheet();
 
-// 抖音链接识别
-function parseDouyinLinks(text) {
-  if (!text || typeof text !== 'string') return [];
-  const matches = text.match(/https?:\/\/(?:v\.douyin\.com|www\.iesdouyin\.com|webcast\.amemv\.com)[^\s"]+/g);
-  return matches ? [...new Set(matches)] : [];
-}
+  const range = `${spreadsheetCache.sheetId}!A:T`;
+  const rows = await readSheetData(range);
+  const parsed = parseSheetData(rows);
 
-// 抓取抖音封面
-async function fetchDouyinInfo(url) {
-  try {
-    // 解析短链接获取真实URL
-    const res = await httpReq({
-      hostname: 'v.douyin.com',
-      path: url.replace('https://v.douyin.com', ''),
-      method: 'HEAD',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X) AppleWebKit/605.1.15',
-        'Accept': '*/*',
-      },
-    });
+  // 转换发布时间为日期格式
+  const convertPublishTime = (val) => {
+    const num = parseInt(val) || 0;
+    if (num <= 0) return '';
+    const timestamp = (num - 25569) * 86400 * 1000;
+    return new Date(timestamp).toISOString().split('T')[0];
+  };
 
-    // 从返回数据中提取视频ID或封面
-    let videoId = null, coverUrl = null;
+  // 辅助函数：安全提取链接对象中的 link 字段
+  const extractLink = (val) => {
+    if (!val) return '';
+    if (typeof val === 'string') return val;
+    if (typeof val === 'object' && val.link) return val.link;
+    return '';
+  };
 
-    // 尝试从URL解析
-    const urlMatch = url.match(/video\/(\d+)/) || url.match(/(\d{19})/);
-    if (urlMatch) videoId = urlMatch[1];
+  // 辅助函数：安全转换为数字
+  const toNumber = (val) => {
+    if (!val && val !== 0) return 0;
+    const num = parseFloat(val);
+    return isNaN(num) ? 0 : num;
+  };
 
-    // 返回标准化数据
+  // 构建完整数据（不分页）
+  const allDataList = parsed.map((row, index) => {
+    // 处理百分比字段（带%符号）
+    const parsePercent = (val) => {
+      if (!val) return '';
+      const str = String(val).replace('%', '');
+      const num = parseFloat(str);
+      if (isNaN(num)) return val;
+      return (num / 100).toFixed(4); // 转为小数格式，如 0.013
+    };
+
     return {
-      url,
-      videoId,
-      cover: coverUrl,
-      fetchedAt: new Date().toISOString(),
-      note: '抖音API限制，需接入官方SDK获取完整数据',
+      id: index + 1,
+      cover: extractLink(row['视频链接']),
+      avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${index + 1}`,
+      name: row['达人姓名'] || '',
+      douyin_id: row['抖音id'] || '',
+      fans: toNumber(row['粉丝数']),
+      star_cost: toNumber(row['60s星图']),
+      video_duration: row['时长'] || '',
+      title: row['笔记标题'] || '',
+      tags: row['话题标签'] ? row['话题标签'].split(',').map(t => t.trim()) : [],
+      publishTime: convertPublishTime(row['发布时间']),
+      end_time: convertPublishTime(row['截止时间']),
+      views: toNumber(row['播放量']),
+      watchers: 0,
+      likes: toNumber(row['点赞']),
+      comments: row['评论数'] || '',
+      favorites: toNumber(row['收藏']),
+      shares: toNumber(row['转发']),
+      valid_views: toNumber(row['有效播放量']),
+      kol_cost: toNumber(row['KOL成本']),
+      search_after_view: 0,
+      search_ratio: parsePercent(row['看后搜索人群比例']),
+      precise_crowd_density: toNumber(row['相关密度']),
+      precise_cpm: toNumber(row['CPM']),
+      valid_conversions: toNumber(row['有效转化数']),
+      second_conversion_ability: toNumber(row['二传能力']),
+      valid_conversion_rate: parsePercent(row['有效转化率']),
+      customer_acquisition_cost: toNumber(row['获客成本'])
     };
-  } catch (e) {
-    return { url, error: e.message, fetchedAt: new Date().toISOString() };
-  }
+  });
+
+  // 分页数据（用于列表展示）
+  const page = parseInt(query.page) || 1;
+  const pageSize = parseInt(query.pageSize) || 12;
+  const start = (page - 1) * pageSize;
+  const end = start + pageSize;
+  const list = allDataList.slice(start, end);
+
+  // 返回完整数据（不分页），前端自行筛选
+  return {
+    list: list,
+    allData: allDataList,
+    total: parsed.length,
+    page: page,
+    pageSize: pageSize
+  };
 }
 
-// 处理链接字段的抖音信息
-async function processLinkFields(records, linkFields) {
-  if (!linkFields || linkFields.length === 0) return records;
-
-  const linkPromises = [];
-
-  records.forEach(record => {
-    linkFields.forEach(field => {
-      const value = record[field];
-      if (!value || typeof value !== 'string') return;
-
-      const links = parseDouyinLinks(value);
-      links.forEach(url => {
-        linkPromises.push(
-          fetchDouyinInfo(url).then(info => ({ recordId: record.id, field, info }))
-        );
-      });
-    });
-  });
-
-  if (linkPromises.length === 0) return records;
-
-  const linkResults = await Promise.all(linkPromises);
-
-  // 合并结果
-  const linkData = {};
-  linkResults.forEach(({ recordId, field, info }) => {
-    if (!linkData[recordId]) linkData[recordId] = {};
-    if (!linkData[recordId][field]) linkData[recordId][field] = [];
-    linkData[recordId][field].push(info);
-  });
-
-  return records.map(r => {
-    const extra = linkData[r.id] || {};
-    return { ...r, _linkMeta: extra };
-  });
+// 处理详情请求 - 复用handleList的数据，前端自行解析
+async function handleDetail(query) {
+  // 直接返回handleList的结果，前端根据id自行筛选
+  return await handleList(query);
 }
 
 // 主入口
-export const handler = async (event, context) => {
-  // 处理CORS预检
-  if (event.httpMethod === 'OPTIONS') return resp(200, null);
+exports.handler = async (event, context) => {
+  // 处理 Buffer 类型的 event
+  if (Buffer.isBuffer(event)) {
+    const eventStr = event.toString('utf-8');
+    try {
+      event = JSON.parse(eventStr);
+    } catch (e) {}
+  }
+
+  let params = {};
+  let path = '/';
+
+  // 标准 HTTP event（有 httpMethod）
+  if (event.httpMethod) {
+    if (event.httpMethod === 'OPTIONS') return jsonResp(200, null);
+
+    if (event.queryStringParameters) {
+      Object.assign(params, event.queryStringParameters);
+    }
+    path = event.path || '/';
+  }
+  // 自定义参数格式（旧版触发器传入的参数）
+  else if (event.wikiUrl || event.sheetId || event.range) {
+    Object.assign(params, event);
+    // 默认返回 list
+    path = '/api/list';
+  }
+
+  console.log('path:', path, 'params:', JSON.stringify(params));
 
   try {
-    // 调试：先打印原始 event 类型和内容
-    console.log('=== Raw Event Debug ===');
-    console.log('event type:', typeof event);
-    console.log('event isArray:', Array.isArray(event));
-    console.log('event string:', JSON.stringify(event).substring(0, 2000));
-    console.log('=======================');
-
-    // 解析参数 - 兼容阿里云函数计算的多种触发方式
-    let params = {};
-
-    // 如果 event 是 Buffer（阿里云 FC 某些情况会这样传递），转换为字符串
-    if (Buffer.isBuffer(event)) {
-      console.log('Event is Buffer, converting to string');
-      event = event.toString('utf-8');
-      console.log('Buffer converted to string:', event.substring(0, 200));
-    }
-
-    // 如果 event 是字符串，先尝试解析为对象（阿里云某些触发器会这样传递）
-    if (typeof event === 'string') {
-      console.log('Event is string, trying to parse as JSON');
-      try {
-        const parsed = JSON.parse(event);
-        if (typeof parsed === 'object' && parsed !== null) {
-          event = parsed;
-          console.log('Parsed event from string to object');
-        }
-      } catch (e) {
-        console.log('Failed to parse event string as JSON:', e.message);
-      }
-    }
-
-    // 如果 event 是数组（阿里云某些测试情况），尝试从第一个元素获取参数
-    if (Array.isArray(event) && event.length > 0) {
-      console.log('Event is array, trying to extract from first element');
-      const firstItem = event[0];
-      if (firstItem && typeof firstItem === 'object') {
-        Object.assign(params, firstItem);
-      } else if (typeof firstItem === 'string') {
-        // 数组第一个元素是字符串，尝试解析为 JSON
-        try {
-          const parsed = JSON.parse(firstItem);
-          if (typeof parsed === 'object' && parsed !== null) {
-            Object.assign(params, parsed);
-          }
-        } catch (e) {
-          console.log('Failed to parse array[0] as JSON:', e.message);
-        }
-      }
-    }
-
-    // 1. 尝试从 body 解析 (HTTP POST)
-    if (event.body) {
-      try {
-        const body = typeof event.body === 'string' ? JSON.parse(event.body) : event.body;
-        Object.assign(params, body);
-      } catch (e) {
-        console.log('Failed to parse body:', e.message);
-      }
-    }
-
-    // 2. 尝试从 queryParameters 获取 (HTTP GET)
-    if (event.queryParameters) {
-      Object.assign(params, event.queryParameters);
-    }
-
-    // 3. 尝试从 pathParameters 获取
-    if (event.pathParameters) {
-      Object.assign(params, event.pathParameters);
-    }
-
-    // 4. 直接检查 event 的顶层属性 (某些触发器可能直接传递参数)
-    const directParams = ['wikiUrl', 'spaceId', 'nodeToken', 'sheetId', 'range', 'fieldMap', 'linkFields'];
-    directParams.forEach(key => {
-      if (event[key] !== undefined && params[key] === undefined) {
-        params[key] = event[key];
-      }
-    });
-
-    // 调试日志 - 输出收到的参数
-    console.log('=== Debug Info ===');
-    console.log('event keys:', Object.keys(event));
-    console.log('params:', JSON.stringify(params));
-    console.log('==================');
-
-    const {
-      wikiUrl,       // Wiki 完整 URL
-      spaceId,       // 知识库空间ID（也可手动指定）
-      nodeToken,     // 节点Token（也可手动指定）
-      sheetId,       // 指定工作表ID（可选）
-      range,         // 指定数据范围（可选）
-      fieldMap = {}, // 字段映射
-      linkFields = [] // 需要解析抖音链接的字段
-    } = params;
-
-    // 验证配置
-    if (!CONFIG.FEISHU_APP_ID || !CONFIG.FEISHU_APP_SECRET) {
-      return resp(500, null, 'Server config error: Missing FEISHU_APP_ID or FEISHU_APP_SECRET');
-    }
-
-    // 解析Wiki URL或验证参数
-    let wikiParams = null;
-    if (wikiUrl) {
-      wikiParams = parseWikiUrl(wikiUrl);
-    }
-    if (!wikiParams && spaceId && nodeToken) {
-      wikiParams = { spaceId, nodeToken };
-    }
-    if (!wikiParams) {
-      return resp(400, null, 'Missing wikiUrl or (spaceId + nodeToken). wikiUrl format: https://{spaceId}.feishu.cn/wiki/{nodeToken}');
-    }
-
-    // 1. 获取Wiki节点信息
-    // 先尝试直接通过 node_token 获取（适用于 space_token 场景）
-    let node = null;
-    try {
-      node = await fetchWikiNodeByToken(wikiParams.nodeToken);
-    } catch (e) {
-      console.log('fetchWikiNodeByToken failed, trying with space_id:', e.message);
-      // 回退：尝试 space_token -> space_id -> API
-      let numericSpaceId = wikiParams.spaceId;
-      if (typeof wikiParams.spaceId === 'string' && isNaN(Number(wikiParams.spaceId))) {
-        // 是字符串token，不是整数，需要转换
-        try {
-          numericSpaceId = await fetchSpaceIdByToken(wikiParams.spaceId);
-        } catch (e2) {
-          console.log('fetchSpaceIdByToken failed:', e2.message);
-          // 如果转换失败，尝试直接用 spaceId 作为数值
-          numericSpaceId = Number(wikiParams.spaceId);
-          if (isNaN(numericSpaceId)) {
-            return resp(500, null, `Cannot resolve space_id: ${e2.message}`);
-          }
-        }
-      }
-      node = await fetchWikiNode(numericSpaceId, wikiParams.nodeToken);
-    }
-
-    if (!node) {
-      return resp(500, null, 'Wiki node not found');
-    }
-
-    const objType = node.obj_type; // 'sheet' 或其他
-    const spreadsheetToken = node.obj_token;
-
-    if (!spreadsheetToken) {
-      return resp(500, null, 'Wiki node has no spreadsheet token');
-    }
-
-    // 2. 获取工作表ID
-    let targetSheetId = sheetId;
-    if (!targetSheetId) {
-      const sheets = await fetchSheetList(spreadsheetToken);
-      if (sheets.length === 0) {
-        return resp(500, null, 'No sheets found in spreadsheet');
-      }
-      targetSheetId = sheets[0].sheet_id; // 默认取第一个工作表
-    }
-
-    // 3. 获取电子表格数据
-    const sheetData = await fetchSheetData(spreadsheetToken, targetSheetId, range);
-    const values = sheetData?.values || [];
-
-    if (values.length === 0) {
-      return resp(200, { total: 0, records: [], _meta: { node, sheetId: targetSheetId } });
-    }
-
-    // 4. 转换为记录格式
-    let records = sheetDataToRecords(values, fieldMap);
-
-    // 5. 处理链接字段（抖音封面）
-    if (linkFields.length > 0) {
-      records = await processLinkFields(records, linkFields);
-    }
-
-    return resp(200, {
-      total: records.length,
-      records: records,
-      _meta: {
-        node,
-        sheetId: targetSheetId,
-        range: sheetData?.range,
-        spreadsheetToken: spreadsheetToken.substring(0, 8) + '...',
-      }
-    });
-
+    // 所有请求都返回 handleList 结果，包含 list 和 detail
+    const result = await handleList(params);
+    return jsonResp(200, result);
   } catch (err) {
     console.error('Error:', err);
-    return resp(500, null, err.message);
+    return jsonResp(500, null, err.message);
   }
 };
